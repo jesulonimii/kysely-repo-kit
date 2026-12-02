@@ -212,6 +212,11 @@ const activePremiumUsers = await userRepo.findMany({
       contains: 'John',
       mode: 'insensitive', // case-insensitive LIKE
     },
+    // Exact match that ignores case (a bare value is a plain `=` that follows the DB collation)
+    email: {
+      equals: 'bob@x.io',
+      mode: 'insensitive', // matches 'BOB@x.io'
+    },
     // 2. OR / AND / NOT operators
     OR: [
       { email: { endsWith: '@gmail.com' } },

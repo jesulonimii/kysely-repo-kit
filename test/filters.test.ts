@@ -89,8 +89,25 @@ describe("string operators", () => {
         expect(ids(await users.findMany({ where: { email: { endsWith: "X.IO", mode: "insensitive" } } }))).toEqual([1, 2, 3])
     })
 
-    it("does not apply insensitive mode to equals", async () => {
-        expect(await users.findMany({ where: { email: { equals: "bob@x.io", mode: "insensitive" } } })).toEqual([])
+    it("applies insensitive mode to equals, not, in and notIn", async () => {
+        const find = (f: object) => users.findMany({ where: { email: f } })
+        expect(ids(await find({ equals: "bob@x.io", mode: "insensitive" }))).toEqual([2])
+        expect(ids(await find({ not: "Bob@X.io", mode: "insensitive" }))).toEqual([1, 3])
+        expect(ids(await find({ in: ["ADA@x.io", "bob@X.IO"], mode: "insensitive" }))).toEqual([1, 2])
+        expect(ids(await find({ notIn: ["ADA@x.io", "bob@X.IO"], mode: "insensitive" }))).toEqual([3])
+    })
+
+    it("keeps equals, not, in and notIn case-sensitive without insensitive mode", async () => {
+        const find = (f: object) => users.findMany({ where: { email: f } })
+        expect(await find({ equals: "bob@x.io" })).toEqual([])
+        expect(ids(await find({ not: "bob@x.io" }))).toEqual([1, 2, 3])
+        expect(await find({ in: ["bob@x.io"] })).toEqual([])
+        expect(ids(await find({ notIn: ["bob@x.io"] }))).toEqual([1, 2, 3])
+    })
+
+    it("applies insensitive mode inside OR groups", async () => {
+        const where = { OR: [{ email: { equals: "BOB@X.IO", mode: "insensitive" as const } }, { role: "admin" }] }
+        expect(ids(await users.findMany({ where }))).toEqual([1, 2])
     })
 
     it("ignores a filter object that holds only mode", async () => {
@@ -166,6 +183,9 @@ describe("jsonb", () => {
         expect(ids(await find({ endsWith: "EE", mode: "insensitive" }))).toEqual([2])
         expect(ids(await find({ in: ["pro", "free"] }))).toEqual([1, 2])
         expect(ids(await find({ notIn: ["pro"] }))).toEqual([2])
+        expect(ids(await find({ in: ["PRO", "Free"], mode: "insensitive" }))).toEqual([1, 2])
+        expect(ids(await find({ notIn: ["PRO"], mode: "insensitive" }))).toEqual([2])
+        expect(await find({ in: ["PRO"] })).toEqual([])
     })
 
     it("treats an empty in as no match and an empty notIn as every row", async () => {

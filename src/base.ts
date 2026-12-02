@@ -275,11 +275,32 @@ function fieldOps(col: string, f: Record<string, unknown>, insensitive: boolean)
     const iCol = sql`lower(${sql.ref(col)})`
     const never: [unknown, string, unknown] = [sql`1`, "=", sql`0`]
 
-    if ("equals" in f) ops.push([col, "=", f.equals])
-    if ("not" in f) ops.push(f.not === null ? [col, "is not", null] : [col, "!=", f.not])
-    if ("in" in f) ops.push(f.in === undefined || isEmptyList(f.in) ? never : [col, "in", f.in])
+    // Insensitive mode compares lower(col) to the lowered string; other values stay as they are.
+    const lc = (v: unknown) => (typeof v === "string" ? v.toLowerCase() : v)
+    const lcList = (v: unknown) => (v as unknown[]).map(lc)
+    const target = insensitive ? iCol : col
+
+    if ("equals" in f) ops.push(insensitive && typeof f.equals === "string" ? [iCol, "=", lc(f.equals)] : [col, "=", f.equals])
+    if ("not" in f) {
+        ops.push(
+            f.not === null
+                ? [col, "is not", null]
+                : insensitive && typeof f.not === "string"
+                    ? [iCol, "!=", lc(f.not)]
+                    : [col, "!=", f.not],
+        )
+    }
+    if ("in" in f) {
+        ops.push(f.in === undefined || isEmptyList(f.in) ? never : [target, "in", insensitive ? lcList(f.in) : f.in])
+    }
     if ("notIn" in f) {
-        ops.push(f.notIn === undefined ? never : isEmptyList(f.notIn) ? [sql`1`, "=", sql`1`] : [col, "not in", f.notIn])
+        ops.push(
+            f.notIn === undefined
+                ? never
+                : isEmptyList(f.notIn)
+                    ? [sql`1`, "=", sql`1`]
+                    : [target, "not in", insensitive ? lcList(f.notIn) : f.notIn],
+        )
     }
     if (f.gt !== undefined) ops.push([col, ">", f.gt])
     if (f.gte !== undefined) ops.push([col, ">=", f.gte])
@@ -382,7 +403,9 @@ function jsonbConditions(tableName: string, jsonb: Record<string, unknown>): Raw
                 conds.push(
                     f.in === undefined || isEmptyList(f.in)
                         ? ALWAYS_FALSE
-                        : sql<boolean>`${expr} in (${sql.join((f.in as unknown[]).map(String))})`,
+                        : insensitive
+                            ? sql<boolean>`lower(${expr}) in (${sql.join((f.in as unknown[]).map(v => String(v).toLowerCase()))})`
+                            : sql<boolean>`${expr} in (${sql.join((f.in as unknown[]).map(String))})`,
                 )
             }
 
@@ -392,7 +415,9 @@ function jsonbConditions(tableName: string, jsonb: Record<string, unknown>): Raw
                         ? ALWAYS_FALSE
                         : isEmptyList(f.notIn)
                             ? ALWAYS_TRUE
-                            : sql<boolean>`${expr} not in (${sql.join((f.notIn as unknown[]).map(String))})`,
+                            : insensitive
+                                ? sql<boolean>`lower(${expr}) not in (${sql.join((f.notIn as unknown[]).map(v => String(v).toLowerCase()))})`
+                                : sql<boolean>`${expr} not in (${sql.join((f.notIn as unknown[]).map(String))})`,
                 )
             }
         }
